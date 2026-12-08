@@ -15,6 +15,7 @@ Panduan ini disusun secara **kronologis dari nol hingga siap pakai** untuk VPS b
 Jalankan perintah berikut di **PowerShell Windows** Anda untuk terhubung ke VPS:
 
 ```bash
+ssh-keygen -R IP(**.**.**.**)
 # ssh = protokol Secure Shell untuk mengakses terminal server secara terenkripsi
 # username@IP_VPS = masuk ke server IP_VPS menggunakan akun username
 ssh username@IP_VPS

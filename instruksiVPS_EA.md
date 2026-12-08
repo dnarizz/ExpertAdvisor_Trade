@@ -45,17 +45,20 @@ nproc
 ## Tahap 2: Memaksa Jalur IPv4 untuk APT & Wget
 
 Banyak jaringan VPS mengalami *timeout* atau lambat saat mengunduh paket melalui IPv6. Langkah ini memaksa pengelola paket (`apt`) dan pengunduh file (`wget`) agar selalu memakai IPv4.
-
-```bash
+```
 # echo '...' = mencetak teks konfigurasi paksa IPv4 untuk APT
 # | (pipe) = meneruskan teks output echo sebagai input ke perintah berikutnya
 # sudo tee <file> = menulis teks ke file sistem milik root (sudo = hak akses admin)
-echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4
 
 # if ! grep -qE '...' /etc/wgetrc = mengecek apakah baris 'inet4_only = on' BELUM (!) ada di /etc/wgetrc
 #   -q = quiet (tidak menampilkan hasil pencarian ke layar)
 #   -E = menggunakan Extended Regular Expression (regex)
 # sudo tee -a /etc/wgetrc = menambahkan teks ke akhir file tanpa menimpa isi lama (-a = append)
+```
+```bash
+
+echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4
+
 if ! grep -qE '^[[:space:]]*inet4_only[[:space:]]*=[[:space:]]*on' /etc/wgetrc; then
     echo 'inet4_only = on' | sudo tee -a /etc/wgetrc
 fi
@@ -66,35 +69,43 @@ fi
 ## Tahap 3: Pembuatan Swap Memory 2 GB & Optimasi `swappiness`
 
 *Swap memory* berfungsi sebagai RAM cadangan di *disk* agar Linux tidak membunuh paksa (*Out-of-Memory Kill*) aplikasi MT5 saat pemakaian RAM melonjak ketika *backtest*. Pengaturan `swappiness=10` mencegah tampilan grafis MT5 dan RDP dipindahkan ke *swap* terlalu dini (penyebab utama *lag* pasca *backtest*).
-
-```bash
-# if [ ! -f /swapfile ] = hanya dijalankan jika file /swapfile belum ada (! -f = file does not exist)
-if [ ! -f /swapfile ]; then
+```
     # fallocate -l 2G = mengalokasikan ruang file kosong sebesar 2 GB secara instan (-l = length/ukuran)
-    sudo fallocate -l 2G /swapfile
 
     # chmod 600 = membatasi izin file hanya bisa dibaca & ditulis oleh root (syarat keamanan wajib untuk swap)
-    sudo chmod 600 /swapfile
 
     # mkswap = memformat file /swapfile agar dikenali Linux sebagai area memori Swap
-    sudo mkswap /swapfile
 
     # swapon = mengaktifkan /swapfile agar langsung dipakai sistem saat ini juga
-    sudo swapon /swapfile
 
     # Mendaftarkan /swapfile ke /etc/fstab agar otomatis aktif kembali setiap kali VPS di-reboot
     # Format: <lokasi> <mountpoint:none> <tipe:swap> <opsi:sw> <dump:0> <pass:0>
-    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-fi
 
 # sysctl -w = mengubah parameter kernel Linux secara langsung saat sistem berjalan (-w = write)
 # vm.swappiness=10 = menginstruksikan Linux agar memprioritaskan RAM fisik dan baru memakai Swap saat RAM hampir penuh (default Ubuntu adalah 60)
-sudo sysctl -w vm.swappiness=10
 
 # Menyimpan pengaturan swappiness secara permanen di folder sysctl.d agar tetap berlaku setelah reboot
-echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/99-swappiness.conf
 
 # Memastikan Swap 2 GB sudah terbaca aktif di tabel memori
+```
+```bash
+# if [ ! -f /swapfile ] = hanya dijalankan jika file /swapfile belum ada (! -f = file does not exist)
+if [ ! -f /swapfile ]; then
+    sudo fallocate -l 2G /swapfile
+
+    sudo chmod 600 /swapfile
+
+    sudo mkswap /swapfile
+
+    sudo swapon /swapfile
+
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+fi
+
+sudo sysctl -w vm.swappiness=10
+
+echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/99-swappiness.conf
+
 free -h
 ```
 
@@ -115,8 +126,7 @@ sudo apt-get -o Acquire::ForceIPv4=true upgrade -y
 ---
 
 ## Tahap 5: Instalasi Desktop XFCE4 & Layanan XRDP
-
-```bash
+```
 # Menginstal komponen tampilan desktop dan Remote Desktop:
 #   xfce4          = lingkungan desktop (Desktop Environment) ringan untuk VPS
 #   xfce4-session  = manajer sesi login untuk menjalankan desktop XFCE4
@@ -124,10 +134,15 @@ sudo apt-get -o Acquire::ForceIPv4=true upgrade -y
 #   xrdp           = server Remote Desktop Protocol agar VPS bisa diakses via mstsc Windows
 #   xorgxrdp       = driver layar Xorg khusus XRDP (mencegah layar kosong/gagal render)
 #   dbus-x11       = jembatan komunikasi antar-aplikasi grafis pada sesi X11
-sudo apt-get -o Acquire::ForceIPv4=true install -y xfce4 xfce4-session xfce4-terminal xrdp xorgxrdp dbus-x11
 
 # adduser xrdp ssl-cert = memasukkan user layanan 'xrdp' ke grup 'ssl-cert'
 # Tujuannya agar XRDP memiliki izin membaca file sertifikat enkripsi SSL sistem saat koneksi RDP dibuat
+```
+
+```bash
+
+sudo apt-get -o Acquire::ForceIPv4=true install -y xfce4 xfce4-session xfce4-terminal xrdp xorgxrdp dbus-x11
+
 sudo adduser xrdp ssl-cert
 ```
 
@@ -136,25 +151,32 @@ sudo adduser xrdp ssl-cert
 ## Tahap 6: Konfigurasi Sesi XFCE4 & Anti-Mental Permanen
 
 Langkah ini mencegah layar biru kosong (*teal screen*) dan mengatasi masalah jendela RDP langsung mental keluar setelah menekan *Enter* ketika *reconnect* pasca putus sinyal (akibat bentrok sesi *D-Bus*).
-
-```bash
+```
 # printf '%s\n' = mencetak string 'exec startxfce4' diikuti baris baru (\n) dengan aman
 # > ~/.xsession = membuat/menimpa file konfigurasi sesi desktop pribadi user (~ = folder home user)
 # exec startxfce4 = memerintahkan XRDP menjalankan desktop XFCE4 saat user login
-printf '%s\n' 'exec startxfce4' > ~/.xsession
 
 # chmod 644 = izin baca+tulis (6) untuk pemilik, dan izin baca (4) untuk grup & sistem
-chmod 644 ~/.xsession
 
 # cp = menyalin file startwm.sh asli sebagai cadangan (.bak) sebelum dimodifikasi
-sudo cp /etc/xrdp/startwm.sh /etc/xrdp/startwm.sh.bak
 
 # sudo tee /etc/xrdp/startwm.sh > /dev/null << 'EOF'
 #   Menulis ulang skrip pemicu sesi XRDP; '> /dev/null' menyembunyikan duplikat output ke layar
 #   << 'EOF' = Here-Document; seluruh teks hingga baris EOF ditulis apa adanya tanpa mengeksekusi variabel lebih dulu
+
+# Memuat variabel lingkungan global (/etc/profile) jika file ada dan bisa dibaca (-r)
+```
+```bash
+
+printf '%s\n' 'exec startxfce4' > ~/.xsession
+
+chmod 644 ~/.xsession
+
+sudo cp /etc/xrdp/startwm.sh /etc/xrdp/startwm.sh.bak
+
 sudo tee /etc/xrdp/startwm.sh > /dev/null << 'EOF'
 #!/bin/sh
-# Memuat variabel lingkungan global (/etc/profile) jika file ada dan bisa dibaca (-r)
+
 if [ -r /etc/profile ]; then
   . /etc/profile
 fi
